@@ -15,19 +15,10 @@
         hard: Object.freeze({ key: 'hard', label: 'Hard', columns: 6, rows: 4, pairs: 12 }),
     });
 
+    // Names follow the left-to-right order in the pixel sprite sheet.
     const SYMBOLS = Object.freeze([
-        { icon: '🦊', name: 'Fox' },
-        { icon: '🌙', name: 'Moon' },
-        { icon: '🔥', name: 'Flame' },
-        { icon: '🌵', name: 'Cactus' },
-        { icon: '🍄', name: 'Mushroom' },
-        { icon: '⚡', name: 'Lightning bolt' },
-        { icon: '🚀', name: 'Rocket' },
-        { icon: '🍉', name: 'Watermelon' },
-        { icon: '🐙', name: 'Octopus' },
-        { icon: '💎', name: 'Gem' },
-        { icon: '🧩', name: 'Puzzle piece' },
-        { icon: '👻', name: 'Ghost' },
+        'Fox', 'Moon', 'Flame', 'Cactus', 'Mushroom', 'Lightning bolt',
+        'Rocket', 'Watermelon', 'Octopus', 'Gem', 'Puzzle piece', 'Ghost',
     ]);
 
     const STORAGE_KEY = 'memorycard.bests.v1';
@@ -288,14 +279,10 @@
         const deck = [];
 
         chosenSymbols.forEach((symbol, pairId) => {
-            // Golden-angle spacing keeps neighbouring pairs visually distinct.
-            const hue = Math.round((pairId * 137.508 + 208) % 360);
-
             for (let copy = 0; copy < 2; copy += 1) {
                 deck.push({
                     pairId,
                     symbol,
-                    hue,
                     row: 0,
                     column: 0,
                     flipped: false,
@@ -319,9 +306,6 @@
         button.type = 'button';
         button.className = 'card';
         button.dataset.index = String(index);
-        button.style.setProperty('--hue', String(card.hue));
-        button.style.setProperty('--i', String(index));
-
         const inner = document.createElement('span');
         inner.className = 'card__inner';
         inner.setAttribute('aria-hidden', 'true');
@@ -336,10 +320,10 @@
         const front = document.createElement('span');
         front.className = 'card__face card__face--front';
 
-        const emoji = document.createElement('span');
-        emoji.className = 'card__emoji';
-        emoji.textContent = card.symbol.icon;
-        front.append(emoji);
+        const sprite = document.createElement('span');
+        sprite.className = 'card__symbol';
+        sprite.style.setProperty('--symbol-index', String(card.pairId));
+        front.append(sprite);
 
         inner.append(back, front);
         button.append(inner);
@@ -375,9 +359,9 @@
         let label;
 
         if (card.matched) {
-            label = `${card.symbol.name}, matched`;
+            label = `${card.symbol}, matched`;
         } else if (card.flipped) {
-            label = `${card.symbol.name}, face up`;
+            label = `${card.symbol}, face up`;
         } else {
             label = `Hidden card, row ${card.row}, column ${card.column}`;
         }
@@ -509,7 +493,7 @@
         if (!state.firstCard) {
             state.firstCard = card;
             setStatus('Pick one more card.');
-            announce(`${card.symbol.name} flipped. Pick a second card.`);
+            announce(`${card.symbol} flipped. Pick a second card.`);
             return;
         }
 
@@ -568,7 +552,7 @@
 
             setStatus(`Match! ${pairLabel(remaining)} to go.`);
             announce(
-                `Match. ${first.symbol.name} and ${second.symbol.name}. `
+                `Match. ${first.symbol} and ${second.symbol}. `
                 + `${state.matchedPairs} of ${config.pairs} pairs found.`,
             );
 
@@ -588,7 +572,7 @@
         setStatus('No match — flipping back.');
 
         announce(
-            `No match. ${first.symbol.name} and ${second.symbol.name}. `
+            `No match. ${first.symbol} and ${second.symbol}. `
             + 'The cards will flip back.',
         );
 
