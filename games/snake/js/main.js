@@ -1,6 +1,5 @@
 /* ==========================================================================
-   NEON SNAKE — Retro Arcade
-   Project 08 · Vanilla JavaScript game engine
+   Snake · Arcade Portal
 
    Responsibilities:
    - Grid-based snake kinematics with interpolated (smooth) rendering
@@ -55,13 +54,21 @@
         d: 'right',
     };
 
+    // The library illustration uses an eight-pixel tile for each segment.
+    const UNIT = CELL / 8;
     const COLOR = {
-        food: '#ffc857',
-        foodCore: '#fff6d8',
-        grid: 'rgba(77, 255, 158, 0.05)',
-        gridAccent: 'rgba(255, 255, 255, 0.014)',
-        frame: 'rgba(77, 255, 158, 0.16)',
-        danger: '255, 61, 154',
+        fieldTop: '#233c40',
+        fieldBottom: '#34534e',
+        grid: '#425e58',
+        shadow: '#25423a',
+        body: '#88c775',
+        highlight: '#bedf87',
+        head: '#b2d97b',
+        eye: '#283c3e',
+        food: '#ef8179',
+        glint: '#ffcbad',
+        leaf: '#acdb8a',
+        danger: '#ff829e',
     };
 
     const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -76,23 +83,6 @@
         // Force reflow so the animation can be re-triggered.
         void el.offsetWidth;
         el.classList.add(className);
-    }
-
-    function roundRect(ctx, x, y, width, height, radius) {
-        const r = Math.min(radius, width / 2, height / 2);
-        ctx.beginPath();
-        ctx.moveTo(x + r, y);
-        ctx.arcTo(x + width, y, x + width, y + height, r);
-        ctx.arcTo(x + width, y + height, x, y + height, r);
-        ctx.arcTo(x, y + height, x, y, r);
-        ctx.arcTo(x, y, x + width, y, r);
-        ctx.closePath();
-    }
-
-    function easeOutBack(t) {
-        const c1 = 1.70158;
-        const c3 = c1 + 1;
-        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
     }
 
     /* ----------------------------------------------------------------------
@@ -631,7 +621,7 @@
                     vy: Math.sin(angle) * speed,
                     life: 1,
                     size: 1.6 + Math.random() * 2.4,
-                    color: Math.random() > 0.45 ? COLOR.food : '#ff8a3d',
+                    color: Math.random() > 0.45 ? COLOR.food : COLOR.glint,
                 });
             }
         }
@@ -692,74 +682,54 @@
             if (this.dead) this.drawDeathFlash(time);
         }
 
+        // Snap only the painted edges. Interpolation stays in logical board units.
+        pixelRect(x, y, width, height, color) {
+            const scale = this.scale;
+            const left = Math.round(x * scale);
+            const top = Math.round(y * scale);
+            const right = Math.round((x + width) * scale);
+            const bottom = Math.round((y + height) * scale);
+            this.ctx.fillStyle = color;
+            this.ctx.fillRect(left / scale, top / scale,
+                Math.max(1, right - left) / scale, Math.max(1, bottom - top) / scale);
+        }
+
         drawBoard() {
-            const ctx = this.ctx;
+            const field = this.ctx.createLinearGradient(0, 0, 0, BOARD);
+            field.addColorStop(0, COLOR.fieldTop);
+            field.addColorStop(1, COLOR.fieldBottom);
+            this.pixelRect(0, 0, BOARD, BOARD, field);
 
-            ctx.fillStyle = '#060a13';
-            ctx.fillRect(0, 0, BOARD, BOARD);
-
-            // Checkerboard tint.
-            ctx.fillStyle = COLOR.gridAccent;
-            for (let y = 0; y < ROWS; y += 1) {
-                for (let x = 0; x < COLS; x += 1) {
-                    if ((x + y) % 2 === 0) {
-                        ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
-                    }
-                }
-            }
-
-            // Grid lines.
-            ctx.strokeStyle = COLOR.grid;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
+            const line = this.dpr / this.scale;
             for (let x = 1; x < COLS; x += 1) {
-                ctx.moveTo(x * CELL + 0.5, 0);
-                ctx.lineTo(x * CELL + 0.5, BOARD);
+                this.pixelRect(x * CELL, 0, line, BOARD, COLOR.grid);
             }
             for (let y = 1; y < ROWS; y += 1) {
-                ctx.moveTo(0, y * CELL + 0.5);
-                ctx.lineTo(BOARD, y * CELL + 0.5);
+                this.pixelRect(0, y * CELL, BOARD, line, COLOR.grid);
             }
-            ctx.stroke();
-
-            // Inner frame.
-            ctx.strokeStyle = COLOR.frame;
-            ctx.strokeRect(0.5, 0.5, BOARD - 1, BOARD - 1);
         }
 
         drawFood(time) {
-            const ctx = this.ctx;
-            const cx = (this.food.x + 0.5) * CELL;
-            const cy = (this.food.y + 0.5) * CELL;
+            const x = this.food.x * CELL;
+            const y = this.food.y * CELL;
+            const u = UNIT;
+            const face = !REDUCED_MOTION && time - this.foodBornAt < 120
+                ? COLOR.glint : COLOR.food;
 
-            const spawnProgress = Math.min((time - this.foodBornAt) / 220, 1);
-            const spawnScale = REDUCED_MOTION ? 1 : easeOutBack(spawnProgress);
-            const pulse = REDUCED_MOTION ? 1 : 1 + Math.sin(time / 190) * 0.07;
-            const rotation = REDUCED_MOTION ? 0 : time / 900;
-
-            ctx.save();
-            ctx.translate(cx, cy);
-            ctx.rotate(rotation);
-            ctx.scale(spawnScale * pulse, spawnScale * pulse);
-
-            ctx.shadowColor = 'rgba(255, 200, 87, 0.9)';
-            ctx.shadowBlur = 18;
-            ctx.fillStyle = COLOR.food;
-            roundRect(ctx, -CELL * 0.22, -CELL * 0.22, CELL * 0.44, CELL * 0.44, 5);
-            ctx.fill();
-
-            ctx.shadowBlur = 0;
-            ctx.fillStyle = COLOR.foodCore;
-            roundRect(ctx, -CELL * 0.08, -CELL * 0.08, CELL * 0.16, CELL * 0.16, 2);
-            ctx.fill();
-
-            ctx.restore();
+            this.pixelRect(x + 4 * u, y + 0.5 * u, 2 * u, u, COLOR.leaf);
+            this.pixelRect(x + 3 * u, y + 1.5 * u, u, u, COLOR.leaf);
+            this.pixelRect(x + 2 * u, y + 2.5 * u, u, u, face);
+            this.pixelRect(x + 4 * u, y + 2.5 * u, 2 * u, u, face);
+            this.pixelRect(x + u, y + 3.5 * u, 6 * u, 2 * u, face);
+            this.pixelRect(x + 2 * u, y + 5.5 * u, 4 * u, u, face);
+            this.pixelRect(x + 3 * u, y + 6.5 * u, 2 * u, u, face);
+            this.pixelRect(x + 2 * u, y + 3.5 * u, u, 2 * u, COLOR.glint);
         }
 
         drawSnake(alpha) {
-            const ctx = this.ctx;
             const length = this.snake.length;
             const prev = this.prevSnake;
+            const u = UNIT;
 
             // Draw tail → head so the head sits on top.
             for (let i = length - 1; i >= 0; i -= 1) {
@@ -770,96 +740,57 @@
 
                 const x = (from.x + (current.x - from.x) * alpha) * CELL;
                 const y = (from.y + (current.y - from.y) * alpha) * CELL;
-                const t = length > 1 ? i / (length - 1) : 0;
 
-                const padding = 2.2;
-                const size = CELL - padding * 2;
-                const radius = i === 0 ? 7 : 5;
-
-                if (this.dead) {
-                    ctx.fillStyle = `hsl(344, 95%, ${64 - t * 24}%)`;
-                } else {
-                    ctx.fillStyle = `hsl(152, 100%, ${72 - t * 32}%)`;
-                }
-
+                this.pixelRect(x, y + u, CELL, 7 * u, COLOR.shadow);
                 if (i === 0) {
-                    ctx.save();
-                    ctx.shadowColor = this.dead
-                        ? 'rgba(255, 61, 154, 0.85)'
-                        : 'rgba(77, 255, 158, 0.8)';
-                    ctx.shadowBlur = 16;
-                    roundRect(ctx, x + padding, y + padding, size, size, radius);
-                    ctx.fill();
-                    ctx.restore();
+                    const face = this.dead ? COLOR.danger : COLOR.head;
+                    this.pixelRect(x + u, y, 6 * u, 7 * u, face);
+                    this.pixelRect(x, y + u, CELL, 5 * u, face);
+                    this.drawEyes(x, y);
                 } else {
-                    roundRect(ctx, x + padding, y + padding, size, size, radius);
-                    ctx.fill();
+                    this.pixelRect(x, y + 0.5 * u, CELL, 6.5 * u, COLOR.body);
+                    this.pixelRect(x + u, y + 0.5 * u, 6 * u, 1.5 * u, COLOR.highlight);
                 }
             }
-
-            this.drawEyes(alpha);
         }
 
-        drawEyes(alpha) {
-            const ctx = this.ctx;
-            const head = this.snake[0];
-            if (!head) return;
-
-            const prev = this.prevSnake.length > 0 ? this.prevSnake[0] : head;
-            const x = (prev.x + (head.x - prev.x) * alpha) * CELL;
-            const y = (prev.y + (head.y - prev.y) * alpha) * CELL;
-            const cx = x + CELL / 2;
-            const cy = y + CELL / 2;
-
+        drawEyes(x, y) {
             const dir = this.direction;
-            const perpX = -dir.y;
-            const perpY = dir.x;
-            const forward = CELL * 0.14;
-            const side = CELL * 0.17;
+            const cx = x + CELL / 2;
+            const cy = y + 3.5 * UNIT;
+            const forward = 1.5 * UNIT;
+            const side = 1.5 * UNIT;
 
             for (const sign of [-1, 1]) {
-                const ex = cx + dir.x * forward + perpX * side * sign;
-                const ey = cy + dir.y * forward + perpY * side * sign;
-
-                ctx.fillStyle = this.dead ? '#2a0614' : '#04120b';
-                ctx.beginPath();
-                ctx.arc(ex, ey, 2.6, 0, Math.PI * 2);
-                ctx.fill();
-
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-                ctx.beginPath();
-                ctx.arc(ex + dir.x * 0.8 - 0.5, ey + dir.y * 0.8 - 0.5, 0.9, 0, Math.PI * 2);
-                ctx.fill();
+                const ex = cx + dir.x * forward - dir.y * side * sign;
+                const ey = cy + dir.y * forward + dir.x * side * sign;
+                this.pixelRect(ex - UNIT, ey - UNIT, 2 * UNIT, 2 * UNIT, COLOR.eye);
             }
         }
 
         drawParticles() {
-            const ctx = this.ctx;
+            if (REDUCED_MOTION || !this.particles.length) return;
 
+            this.ctx.save();
             for (const particle of this.particles) {
-                ctx.globalAlpha = Math.max(particle.life, 0);
-                ctx.fillStyle = particle.color;
-                ctx.beginPath();
-                ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
-                ctx.fill();
+                this.ctx.globalAlpha = Math.max(particle.life, 0);
+                const { x, y, size, color } = particle;
+                this.pixelRect(x - size / 2, y - size / 2, size, size, color);
             }
-
-            ctx.globalAlpha = 1;
+            this.ctx.restore();
         }
 
         drawDeathFlash(time) {
-            const ctx = this.ctx;
             const elapsed = time - this.deathAt;
-            const strength = Math.max(0, 1 - elapsed / 620);
+            if (elapsed >= 620) return;
 
-            if (strength <= 0) return;
-
-            ctx.fillStyle = `rgba(${COLOR.danger}, ${0.22 * strength})`;
-            ctx.fillRect(0, 0, BOARD, BOARD);
-
-            ctx.strokeStyle = `rgba(${COLOR.danger}, ${0.85 * strength})`;
-            ctx.lineWidth = 6;
-            ctx.strokeRect(3, 3, BOARD - 6, BOARD - 6);
+            this.ctx.save();
+            this.ctx.globalAlpha = REDUCED_MOTION ? 1 : 1 - elapsed / 620;
+            this.pixelRect(0, 0, BOARD, UNIT, COLOR.danger);
+            this.pixelRect(0, BOARD - UNIT, BOARD, UNIT, COLOR.danger);
+            this.pixelRect(0, UNIT, UNIT, BOARD - 2 * UNIT, COLOR.danger);
+            this.pixelRect(BOARD - UNIT, UNIT, UNIT, BOARD - 2 * UNIT, COLOR.danger);
+            this.ctx.restore();
         }
 
         /* ------------------------------- Input ------------------------------- */
